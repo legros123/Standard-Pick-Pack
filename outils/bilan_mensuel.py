@@ -21,8 +21,11 @@ Utilisation
 
 Méthode de notation (impartiale, identique pour tous)
 -----------------------------------------------------
-Population classée : opérateurs actifs, hors pilotes, soumis au quota (case vide =
-oui), avec au moins MIN_HEURES heures de picking dans le mois (sinon « non classé »).
+Population classée : opérateurs actifs, hors pilotes, avec au moins MIN_HEURES heures
+de picking réel dans le mois (sinon « non classé »).
+La productivité se juge TOUJOURS au quota (lignes rapportées aux heures réellement
+pointées au picking), jamais au nombre de lignes : RTT, maladie, congés ou journées
+partielles ne pénalisent personne.
 Pour chaque critère, la note /20 dépend de l'écart à la moyenne de l'équipe :
     note = 10 + 4 × (valeur − moyenne) / écart-type      (bornée 0 – 20)
     => pile dans la moyenne = 10/20 ; +1 écart-type = 14/20 ; −1 = 6/20.
@@ -60,15 +63,15 @@ warnings.filterwarnings("ignore")
 BASE_URL = "https://legros123.github.io/Standard-Pick-Pack/"          # appli Standards (verso)
 SITE_BILAN = "https://legros123.github.io/Suivi-P-P-/"                 # pages perso (recto), 1 dossier par mois
 GABARIT = Path(__file__).resolve().parent.parent / "fiche.html"        # modèle de page bilan
-MIN_HEURES = 74.0          # = 10 jours pleins de picking pour être classé (note fiable)
+MIN_HEURES = 15.0          # heures de picking réel pour être noté (= seuil carte)
 BADGE_HEURES = 37.0        # volume mini pour décrocher un badge qualité (5 jours)
 MIN_LIGNES_CARTE = 100     # en dessous : pas de carte (passage trop ponctuel)
 MIN_HEURES_CARTE = 15.0    # heures de picking réelles (hors HG, renforts…) pour recevoir une carte
 POIDS = {"p": 0.40, "d": 0.20, "a": 0.20, "r": 0.20}
 COUP_DE_POUCE = 1.10       # équipe confirmée : note finale × 1,10 (10 % moins sévère), plafonnée à 20
 # Parcours nouveaux : notés sur LEUR objectif, pas sur la moyenne des confirmés
-NOUVEAUX = {"KELLERER MEGANE", "DEMBELE TAMBA", "HAMDANI AMINE", "ROBIN ELODIE"}
-OBJ_NOUVEAU = {"lj": 500, "pa": 300, "pd": 3200}   # lignes/jour, PPM avérée, PPM décelée
+NOUVEAUX = {"KELLERER MEGANE", "DEMBELE TAMBA", "HAMDANI AMINE", "ROBIN ELODIE", "BENOUA ADAM"}
+OBJ_NOUVEAU = {"q": 81, "pa": 300, "pd": 3200}     # quota % (= 500 lignes / 7,4 h sur 620), PPM avérée, PPM décelée
 BONUS_NOUVEAU = 2.0        # points ajoutés à la note finale d'un nouveau
 PPM_DEC_VERT = 1000
 SEUIL_OR = 78              # carte or (et badge « Carte Or ») à partir de ce niveau OVR
@@ -267,7 +270,7 @@ def construire(xlsx: Path, mois: int, annee: int):
             ave_types=Counter(t for (d, n, t) in ave if n == np_ and d.month == mois and d.year == annee).most_common(3),
         )
         f["rhv"] = round((pos - ec) / max(jours, 1) * 20, 2)
-        f["classe"] = bool(o["quota"] and a["h_pick"] >= MIN_HEURES and a["q"] is not None)
+        f["classe"] = bool(a["h_pick"] >= MIN_HEURES and a["q"] is not None)
         fiches.append(f)
 
     # statistiques de l'équipe classée
@@ -284,7 +287,7 @@ def construire(xlsx: Path, mois: int, annee: int):
             m, sd = equipe[k]
             notes[k] = zscore_note(f[champ], m, sd, inv)
         if f["nouveau"]:   # notés sur leur objectif d'intégration
-            notes["p"] = note_objectif(f["lj"], OBJ_NOUVEAU["lj"])
+            notes["p"] = note_objectif(f["q"], OBJ_NOUVEAU["q"])
             notes["a"] = note_objectif(f["pa"], OBJ_NOUVEAU["pa"], True)
             notes["d"] = note_objectif(f["pd"], OBJ_NOUVEAU["pd"], True)
         f["notes"] = notes
@@ -309,7 +312,7 @@ def construire(xlsx: Path, mois: int, annee: int):
         f["secv"] = round(f["sec"] / max(f["jours"], 1) * 20, 2)
         f["posv"] = round(f["pos"] / max(f["jours"], 1) * 20, 2)
     extra = {}
-    for k, champ in (("vol", "lj"), ("sec", "secv"), ("esp", "posv")):
+    for k, champ in (("vol", "cad"), ("sec", "secv"), ("esp", "posv")):
         vals = [f[champ] for f in cl if f[champ] is not None]
         extra[k] = (statistics.mean(vals), statistics.pstdev(vals)) if vals else (0, 0)
     sur99 = lambda n: None if n is None else int(round(45 + 2.5 * n))   # 10/20 -> 70, 20/20 -> 95
@@ -317,7 +320,7 @@ def construire(xlsx: Path, mois: int, annee: int):
         n = f["notes"]
         f["attr"] = {
             "VIT": sur99(n["p"]),                                          # vitesse : quota (ou objectif nouveau)
-            "VOL": sur99(zscore_note(f["lj"], *extra["vol"])),             # volume : lignes / jour
+            "VOL": sur99(zscore_note(f["cad"], *extra["vol"])),            # volume : lignes / heure de picking (absences neutres)
             "PRÉ": sur99(n["d"]),                                          # précision : PPM décelée
             "FIA": sur99(n["a"]),                                          # fiabilité : PPM avérée
             "SÉC": sur99(zscore_note(f["secv"], *extra["sec"], True)),      # sécurité : écarts sécu
@@ -371,7 +374,7 @@ def defi(f, moy):
         manque = [(n["p"], "p"), (n["a"], "a"), (n["d"], "d")]
         k = min(manque)[1]
         if k == "p":
-            return dict(k="p", t=f"Atteindre {o['lj']} lignes / jour", d=f"Tu es à {f['lj']} lignes / jour. Ton objectif d'intégration : {o['lj']}.", s="P4", st="Préparation détail")
+            return dict(k="p", t=f"Atteindre {o['q']} % de quota", d=f"Tu es à {f['q']:.0f} % de quota. Ton objectif d'intégration : {o['q']} %.", s="P4", st="Préparation détail")
         if k == "a":
             return dict(k="a", t=f"PPM avérée sous {o['pa']}", d=f"Tu es à {f['pa']}. Contrôle référence + quantité avant de valider.", s="P8", st="Ruptures & validation")
         return dict(k="d", t=f"PPM décelée sous {o['pd']}", d=f"Tu es à {f['pd']}. Vérifie l'étiquette et la quantité à chaque ligne.", s="P4", st="Préparation détail")
@@ -572,7 +575,7 @@ def html_synthese(fiches, moy, mois, annee):
     lignes_nv = [rangee(f, True) for f in nv]
 
     def ligne_nc(f):
-        raison = "hors quota" if not f["quota_ok"] else f"{f['h_pick']:.0f} h de picking (&lt; {MIN_HEURES:.0f} h)"
+        raison = f"{f['h_pick']:.0f} h de picking (&lt; {MIN_HEURES:.0f} h)"
         q = "" if f["q"] is None else f"{f['q']:.1f}"
         return (f"<tr><td class='rk'>·</td><td class='np'><b>{html.escape(f['nom'])}</b> {html.escape(f['prenom'])}"
                 f"<span class='mono'>{html.escape(f['mat'])}</span></td><td colspan='5' class='raison'>{raison}</td>"
@@ -623,7 +626,7 @@ tr.sep td{background:#f4f5f6;text-align:left;font-size:6.4pt;letter-spacing:.14e
 <div class='kpi'><span class='mono'>PPM DÉCELÉE MOYENNE</span><b>{moy['pd']}</b></div>
 <div class='kpi'><span class='mono'>LIGNES PRÉPARÉES</span><b>{tot_lig:,}</b></div>
 </div>
-<table>{tete}{''.join(lignes)}<tr class='sep'><td colspan='14'>NOUVEAUX — PARCOURS D'INTÉGRATION · notés sur leur objectif : {OBJ_NOUVEAU['lj']} lignes/jour · PPM avérée {OBJ_NOUVEAU['pa']} · PPM décelée {OBJ_NOUVEAU['pd']:,} · bonus nouveau +{BONUS_NOUVEAU:.0f} pts</td></tr>{''.join(lignes_nv)}<tr class='sep'><td colspan='14'>NON NOTÉS — VOLUME INSUFFISANT OU HORS QUOTA (fiche personnelle quand même remise)</td></tr>{lnc}</table>
+<table>{tete}{''.join(lignes)}<tr class='sep'><td colspan='14'>NOUVEAUX — PARCOURS D'INTÉGRATION · notés sur leur objectif : quota {OBJ_NOUVEAU['q']} % · PPM avérée {OBJ_NOUVEAU['pa']} · PPM décelée {OBJ_NOUVEAU['pd']:,} · bonus nouveau +{BONUS_NOUVEAU:.0f} pts</td></tr>{''.join(lignes_nv)}<tr class='sep'><td colspan='14'>NON NOTÉS — MOINS DE {MIN_HEURES:.0f} H DE PICKING (fiche personnelle quand même remise)</td></tr>{lnc}</table>
 <div class='methode'>
 <div><h3 class='mono'>MÉTHODE — IDENTIQUE POUR TOUS</h3>
 Chaque critère est noté /20 selon l'écart à la moyenne de l'équipe classée : <b>note = 10 + 4 × (valeur − moyenne) / écart-type</b>, bornée de 0 à 20.
@@ -631,11 +634,11 @@ Pile dans la moyenne = 10/20. Pour les PPM, plus bas = meilleure note. Note fina
 + 20 % qualité avérée (PPM avérée) + 20 % RH &amp; savoir-être (points positifs − écarts du journal SUIVI_RH, ramené à 20 jours travaillés).
 Équipe confirmée : note finale × {COUP_DE_POUCE:.2f} (10 % moins sévère), plafonnée à 20.
 <b>Nouveaux</b> ({', '.join(sorted(n.split()[0].capitalize() for n in NOUVEAUX))}) : prod., avérée et décelée notées sur leur objectif
-({OBJ_NOUVEAU['lj']} l/j, PPM avérée {OBJ_NOUVEAU['pa']}, PPM décelée {OBJ_NOUVEAU['pd']}) — objectif atteint = 12/20 — puis +{BONUS_NOUVEAU:.0f} pts de bonus.
+(quota {OBJ_NOUVEAU['q']} %, PPM avérée {OBJ_NOUVEAU['pa']}, PPM décelée {OBJ_NOUVEAU['pd']}) — objectif atteint = 12/20 — puis +{BONUS_NOUVEAU:.0f} pts de bonus.
 Ordre alphabétique : aucun classement affiché. OVR (niveau carte joueur) = 45 + 2,5 × note /20 ; bronze &lt; 65 · argent 65-77 · or 78-84 · icône ≥ 85.</div>
 <div><h3 class='mono'>CE QUI N'EST JAMAIS PRIS EN COMPTE</h3>
 Absences, maladie, accident du travail, heures de délégation, congés, formation, type de contrat (CDI / intérim), ancienneté.
-Population classée : actifs hors pilotes, soumis au quota, ≥ {MIN_HEURES:.0f} h de picking dans le mois. Source : Suivi_Op_PP_OFFICIEL, onglets PROD, SUIVI_RH, POINTAGE.</div>
+Population classée : actifs hors pilotes, ≥ {MIN_HEURES:.0f} h de picking réel dans le mois. Productivité = quota (lignes rapportées aux heures pointées), jamais le total de lignes. Source : Suivi_Op_PP_OFFICIEL, onglets PROD, SUIVI_RH, POINTAGE.</div>
 </div></body></html>""".replace(f"{tot_lig:,}", f"{tot_lig:,}".replace(",", " "))
 
 # ─────────────────────────── main ───────────────────────────

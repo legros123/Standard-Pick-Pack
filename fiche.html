@@ -324,7 +324,7 @@ const BADGES=[
  {id:"reg",i:"gauge",n:"Métronome",d:"Au moins 80 % de journées régulières (± 15 % de ta moyenne)."},
  {id:"k10",i:"layers",n:"10 000 lignes",d:"Au moins 10 000 lignes préparées dans le mois."},
  {id:"or",i:"crown",n:"Carte Or",d:"Niveau OVR de 78 ou plus sur ta carte joueur."}];
-const ATTR=[["VIT","Vitesse","ton quota"],["VOL","Volume","lignes par jour"],["PRÉ","Précision","erreurs au rejet"],
+const ATTR=[["VIT","Vitesse","ton quota"],["VOL","Volume","lignes par heure"],["PRÉ","Précision","erreurs au rejet"],
  ["FIA","Fiabilité","litiges client"],["SÉC","Sécurité","écarts sécurité"],["ESP","Esprit d'équipe","points positifs"]];
 const TIER={bronze:"CARTE BRONZE",argent:"CARTE ARGENT",or:"CARTE OR",icone:"CARTE ICÔNE",nc:"CARTE EN COURS"};
 const MOIS=["","janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
@@ -423,7 +423,7 @@ function render(D,demo){
    return'<div class="cr"><div class="t">'+t+'<small>objectif '+(inv?"≤ ":"")+fmt(o)+u+'</small></div><div class="n" style="color:'+(ok?"var(--vert)":"var(--orange)")+';font-size:15px">'+(ok?"✓ OK":fmt(pc)+" %")+'</div>'
    +'<div class="bar"><i data-w="'+pc+'" style="background:'+(ok?"var(--vert)":"var(--bleu)")+'"></i></div><div class="why">Toi : <b style="color:var(--craie)">'+fmt(v)+u+'</b></div></div>'};
   h+='<section class="sec reveal"><div class="sec-h"><span class="num" style="background:var(--bleu)">✚</span><h2>Tes objectifs nouveau</h2><span class="aside">barre pleine = atteint</span></div><div class="crit">'
-   +row("Lignes par jour",D.lj,O.lj,false,"")+row("PPM avérée",D.pa,O.pa,true,"")+row("PPM décelée",D.pd,O.pd,true,"")
+   +row("Quota",D.q,O.q,false," %")+row("PPM avérée",D.pa,O.pa,true,"")+row("PPM décelée",D.pd,O.pd,true,"")
    +'</div><div class="legend" style="margin-top:8px">Tu débutes : tu es noté sur <b style="color:var(--craie)">tes objectifs</b>, pas sur les confirmés. Objectif atteint = 12/20.</div></section>';
  }
 
@@ -434,7 +434,7 @@ function render(D,demo){
            ["a","Qualité avérée","20 %","Les litiges avérés : ce que le client a vraiment reçu."],
            ["r","RH & savoir-être","20 %","Points positifs moins écarts du journal RH, ramené à 20 jours."]];
   h+='<section class="sec reveal"><div class="sec-h"><span class="num">02</span><h2>Ta note en détail</h2><span class="aside">trait = 10/20</span></div><div class="crit">'
-   +C.map(([k,t,w,why])=>{if(D.nv&&k!=="r")why={p:"Comparé à ton objectif de "+D.ob.lj+" lignes / jour.",a:"Comparé à ton objectif de "+D.ob.pa+" PPM avérée.",d:"Comparé à ton objectif de "+fmt(D.ob.pd)+" PPM décelée."}[k];const n=D.ns[k];return'<div class="cr"><div class="t">'+t+'<small>'+w+'</small></div><div class="n" style="color:'+stN(n)+'">'+fmt(n,1)+'</div>'
+   +C.map(([k,t,w,why])=>{if(D.nv&&k!=="r")why={p:"Comparé à ton objectif de "+D.ob.q+" % de quota.",a:"Comparé à ton objectif de "+D.ob.pa+" PPM avérée.",d:"Comparé à ton objectif de "+fmt(D.ob.pd)+" PPM décelée."}[k];const n=D.ns[k];return'<div class="cr"><div class="t">'+t+'<small>'+w+'</small></div><div class="n" style="color:'+stN(n)+'">'+fmt(n,1)+'</div>'
     +'<div class="bar"><i data-w="'+(n/20*100)+'" style="background:'+stN(n)+'"></i><u></u></div><div class="why">'+why+'</div></div>'}).join("")
    +'</div></section>';
  }
