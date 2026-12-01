@@ -436,7 +436,7 @@ function render(D,demo){
   h+='<section class="sec reveal"><div class="sec-h"><span class="num">02</span><h2>Ta note en détail</h2><span class="aside">trait = 10/20</span></div><div class="crit">'
    +C.map(([k,t,w,why])=>{if(D.nv&&k!=="r")why={p:"Comparé à ton objectif de "+D.ob.q+" % de quota.",a:"Comparé à ton objectif de "+D.ob.pa+" PPM avérée.",d:"Comparé à ton objectif de "+fmt(D.ob.pd)+" PPM décelée."}[k];const n=D.ns[k];return'<div class="cr"><div class="t">'+t+'<small>'+w+'</small></div><div class="n" style="color:'+stN(n)+'">'+fmt(n,1)+'</div>'
     +'<div class="bar"><i data-w="'+(n/20*100)+'" style="background:'+stN(n)+'"></i><u></u></div><div class="why">'+why+'</div></div>'}).join("")
-   +'</div></section>';
+   +'</div>'+(D.pz?'<div class="legend" style="margin-top:10px;padding:10px 12px;border-left:3px solid var(--orange);background:rgba(255,255,255,.04);border-radius:6px"><b style="color:var(--orange)">⚠ Précision de ton superviseur</b><br>'+esc(D.pz)+'</div>':'')+'</section>';
  }
 
  /* 03 courbe */

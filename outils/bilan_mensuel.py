@@ -94,6 +94,13 @@ EXCLURE_QUOTA = {
     ("VEJUX SANDRA", "2026-11-17"),    # 7,4 h pour 141 lignes
     ("HOLENKA BRYAN", "2026-11-17"),   # 7,4 h pour 50 lignes
 }
+# Précision du superviseur affichée sur la page perso (section « Ta note en détail »).
+PRECISIONS = {
+    "CUNY GREGORY": "Résultat à prendre avec prudence : ce mois-ci, tu as passé peu de temps au picking "
+                    "(une dizaine d'heures sur 4 jours, 1 034 lignes). C'est trop peu pour analyser tes stats "
+                    "de façon fiable : une seule erreur avérée t'aurait fait perdre tous tes points de qualité "
+                    "avérée (0/20 au lieu de 20/20).",
+}
 # Points du journal RH ajoutés par le superviseur : (opérateur, date, type, sens, famille, nombre)
 AJOUTS_RH = [
     ("GRANGER JEAN PHILIPPE", "2026-10-31", "Annulation de RTT (forte activité)", "+", "SAVOIR-ÊTRE", 1),
@@ -421,6 +428,7 @@ def charge_utile(f, moy, mois, annee):
         "jd": f["jours_det"],   # [jour, heures, heures pick, lignes, décelées, avérées, quota]
         "pr": f["prec"],
         "no": f["note"], "ns": f["notes"] if f["classe"] else None, "ov": f["ovr"], "ca": f["carte"], "at": f["attr"],
+        "pz": PRECISIONS.get(f["np"]),
         "nv": f["nouveau"], "ob": OBJ_NOUVEAU if f["nouveau"] else None, "bn": BONUS_NOUVEAU if f["nouveau"] else None,
         "cp": None if f["nouveau"] else round((COUP_DE_POUCE - 1) * 100),
         "rh": [f["pos"], f["ec"], f["sec"]],
