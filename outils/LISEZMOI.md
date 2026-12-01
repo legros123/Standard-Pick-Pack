@@ -29,7 +29,8 @@ dès l'ouverture.
 ## Notation — identique pour tous
 - Notés : actifs, hors pilotes, ≥ 15 h de picking réel dans le mois (même seuil que la carte).
 - Productivité = **quota** (lignes rapportées aux heures réellement pointées au picking), jamais le total de lignes : RTT, maladie, congés ou journées partielles ne pénalisent personne.
-- Par critère : `note = 10 + 4 × (valeur − moyenne équipe) / écart-type`, bornée 0–20 → moyenne = 10/20.
+- Productivité et RH : `note = 10 + 4 × (valeur − moyenne équipe) / écart-type`, bornée 0–20 → moyenne = 10/20.
+- Qualité (PPM avérée et décelée) : `note = 20 − 10 × PPM / moyenne équipe`, bornée 0–20 → 0 défaut = 20/20, moyenne = 10/20, 2 × la moyenne = 0/20.
 - Poids : productivité (quota) 40 % · qualité décelée (PPM décelée) 20 % · qualité avérée (PPM avérée) 20 % · RH & savoir-être (positifs − écarts du journal SUIVI_RH, ramené à 20 jours) 20 %.
 - Équipe confirmée : note finale × 1,10 (10 % moins sévère), plafonnée à 20.
 - Nouveaux (liste `NOUVEAUX` dans le script : Kellerer, Dembele, Hamdani, Robin, Benoua) : productivité, avérée et décelée notées sur leur objectif d'intégration — quota 81 % (= 500 lignes sur 7,4 h), PPM avérée 300, PPM décelée 3 200 (objectif atteint = 12/20) — puis +2 points de bonus. Pas de classement entre eux ni avec les confirmés.

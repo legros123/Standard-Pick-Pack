@@ -31,8 +31,10 @@ Pour chaque critère, la note /20 dépend de l'écart à la moyenne de l'équipe
     => pile dans la moyenne = 10/20 ; +1 écart-type = 14/20 ; −1 = 6/20.
 Critères et poids :
     Productivité        40 %  quota moyen du mois (%)
-    Qualité décelée     20 %  PPM décelée (erreurs au rejet / lignes × 1e6) — plus bas = mieux
-    Qualité avérée      20 %  PPM avérée  (litiges / lignes × 1 000 000)  — plus bas = mieux
+    Qualité décelée     20 %  PPM décelée (erreurs au rejet / lignes × 1e6)
+    Qualité avérée      20 %  PPM avérée  (litiges / lignes × 1 000 000)
+    Qualité (les 2 PPM) : note = 20 − 10 × PPM / moyenne équipe (bornée 0 – 20)
+    => 0 défaut = 20/20 ; pile la moyenne = 10/20 ; 2 × la moyenne = 0/20.
     RH & savoir-être    20 %  (points positifs − écarts) du journal SUIVI_RH, ramené à 20 jours
 Coup de pouce : note finale de l'équipe confirmée × COUP_DE_POUCE (1,10), plafonnée à 20.
 Nouveaux (NOUVEAUX) : prod., avérée, décelée notées sur OBJ_NOUVEAU (objectif atteint
@@ -86,6 +88,12 @@ CORRECTIONS_HHP = {
         "2026-10-27": 8.40, "2026-10-28": 4.40, "2026-10-29": 4.40,
     },
 }
+# Journées sorties du quota (pointées au picking mais passées à autre chose, hors pick non saisi).
+EXCLURE_QUOTA = {
+    ("CUNY GREGORY", "2026-11-30"),    # 7,4 h pour 40 lignes — nov. 2026
+    ("VEJUX SANDRA", "2026-11-17"),    # 7,4 h pour 141 lignes
+    ("HOLENKA BRYAN", "2026-11-17"),   # 7,4 h pour 50 lignes
+}
 # Points du journal RH ajoutés par le superviseur : (opérateur, date, type, sens, famille, nombre)
 AJOUTS_RH = [
     ("GRANGER JEAN PHILIPPE", "2026-10-31", "Annulation de RTT (forte activité)", "+", "SAVOIR-ÊTRE", 1),
@@ -137,6 +145,8 @@ def lire(xlsx: Path):
         if hhp is not None and r[18]:   # recalcul du quota du jour avec les vraies heures de picking
             h_reel = max(0.0, x["h"] - hhp)
             x["q"] = round(min(QUOTA_MAX, r[18] / (h_reel / H_REF * QUOTA_JOUR) * 100), 1) if h_reel > 0 else None
+        if (r[2], x["date"].isoformat()) in EXCLURE_QUOTA:
+            x["q"] = None
         prod.append(x)
 
     # erreurs décelées (types) et avérées (motifs)
@@ -217,6 +227,15 @@ def note_objectif(v, obj, plus_bas_mieux=False):
     return round(max(0.0, min(20.0, 12 + 8 * x)), 1)
 
 
+def note_ppm(v, moy):
+    """Qualité : 0 défaut = 20/20, pile la moyenne de l'équipe = 10/20, 2 × la moyenne = 0/20."""
+    if v is None:
+        return None
+    if not moy:
+        return 20.0 if v == 0 else 10.0
+    return round(max(0.0, min(20.0, 20 - 10 * v / moy)), 1)
+
+
 def zscore_note(v, moy, sd, plus_bas_mieux=False):
     if v is None:
         return None
@@ -285,7 +304,7 @@ def construire(xlsx: Path, mois: int, annee: int):
         notes = {}
         for k, (champ, inv) in crit.items():
             m, sd = equipe[k]
-            notes[k] = zscore_note(f[champ], m, sd, inv)
+            notes[k] = note_ppm(f[champ], m) if k in ("a", "d") else zscore_note(f[champ], m, sd, inv)
         if f["nouveau"]:   # notés sur leur objectif d'intégration
             notes["p"] = note_objectif(f["q"], OBJ_NOUVEAU["q"])
             notes["a"] = note_objectif(f["pa"], OBJ_NOUVEAU["pa"], True)
@@ -630,7 +649,7 @@ tr.sep td{background:#f4f5f6;text-align:left;font-size:6.4pt;letter-spacing:.14e
 <div class='methode'>
 <div><h3 class='mono'>MÉTHODE — IDENTIQUE POUR TOUS</h3>
 Chaque critère est noté /20 selon l'écart à la moyenne de l'équipe classée : <b>note = 10 + 4 × (valeur − moyenne) / écart-type</b>, bornée de 0 à 20.
-Pile dans la moyenne = 10/20. Pour les PPM, plus bas = meilleure note. Note finale = 40 % productivité (quota) + 20 % qualité décelée (PPM décelée)
+Pile dans la moyenne = 10/20. Qualité (PPM) : 0 défaut = 20/20, moyenne = 10/20, 2 × la moyenne = 0/20. Note finale = 40 % productivité (quota) + 20 % qualité décelée (PPM décelée)
 + 20 % qualité avérée (PPM avérée) + 20 % RH &amp; savoir-être (points positifs − écarts du journal SUIVI_RH, ramené à 20 jours travaillés).
 Équipe confirmée : note finale × {COUP_DE_POUCE:.2f} (10 % moins sévère), plafonnée à 20.
 <b>Nouveaux</b> ({', '.join(sorted(n.split()[0].capitalize() for n in NOUVEAUX))}) : prod., avérée et décelée notées sur leur objectif
