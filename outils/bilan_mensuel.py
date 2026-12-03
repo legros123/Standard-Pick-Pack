@@ -93,6 +93,8 @@ CORRECTIONS_HHP = {
 }
 # Barème qualité assoupli (référents poste de rejet…) : la note PPM tombe à 0 à (2 × facteur) × la moyenne.
 SOUPLESSE_PPM = {"FONTELO-BERTRAND ELSA": 2.0}
+# Avérées retirées quand l'opérateur n'était que contrôleur (OPE CONTROLE) et pas préparateur (OPE PREPA).
+SANS_AVEREES_CONTROLE = {"FONTELO-BERTRAND ELSA"}
 # Journées sorties du quota (pointées au picking mais passées à autre chose, hors pick non saisi).
 EXCLURE_QUOTA = {
     ("CUNY GREGORY", "2026-11-30"),    # 7,4 h pour 40 lignes — nov. 2026
@@ -164,8 +166,20 @@ def lire(xlsx: Path):
     # erreurs décelées (types) et avérées (motifs)
     err = [(r[0].date(), r[2], r[3] or "NON PRÉCISÉ") for r in wb["ERREURS"].iter_rows(min_row=4, values_only=True)
            if isinstance(r[0], dt.datetime) and r[2]]
-    ave = [(r[0].date(), r[2], r[6] or "AUTRE") for r in wb["AVEREES"].iter_rows(min_row=4, values_only=True)
-           if isinstance(r[0], dt.datetime) and r[2]]
+    ave, retirees = [], Counter()
+    for r in wb["AVEREES"].iter_rows(min_row=4, values_only=True):
+        if not (isinstance(r[0], dt.datetime) and r[2]):
+            continue
+        if r[2] in SANS_AVEREES_CONTROLE:
+            mat, prep = norm_mat(r[1]), norm_mat(r[13]) if r[13] is not None else None
+            if prep != mat:   # litige imputé au contrôleur, préparé par un autre
+                retirees[(r[2], r[0].date())] += 1
+                continue
+        ave.append((r[0].date(), r[2], r[6] or "AUTRE"))
+    for x in prod:
+        n = retirees.get((x["np"], x["date"]), 0)
+        if n:
+            x["ea"] = max(0, x["ea"] - n)
 
     # journal RH : bloc « JOURNAL » de SUIVI_RH (colonnes B..H)
     rh, dans_journal = [], False
