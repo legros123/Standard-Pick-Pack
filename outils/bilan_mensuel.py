@@ -156,6 +156,7 @@ def lire(xlsx: Path):
                  ed=r[11] or 0, ea=r[12] or 0, q=r[13], reg=r[23])
         hhp = CORRECTIONS_HHP.get(r[2], {}).get(x["date"].isoformat())
         x["hhp"] = hhp if hhp is not None else (r[4] or 0)
+        x["corr"] = hhp or 0          # heures retirées par le superviseur (n'apparaissent plus nulle part)
         if hhp is not None and r[18]:   # recalcul du quota du jour avec les vraies heures de picking
             h_reel = max(0.0, x["h"] - hhp)
             x["q"] = round(min(QUOTA_MAX, r[18] / (h_reel / H_REF * QUOTA_JOUR) * 100), 1) if h_reel > 0 else None
@@ -235,7 +236,8 @@ def agreger(prod, np_, mois, annee):
         best=(int(best["lig"]), best["date"].day),
         serie=[(x["date"].day, round(x["q"])) for x in sorted(d, key=lambda x: x["date"])
                if isinstance(x["q"], (int, float)) and x["h"] > 0],
-        jours_det=[[x["date"].day, round(x["h"], 2), round(max(0.0, x["h"] - x["hhp"]), 2), int(x["lig"]),
+        h_corr=round(sum(x["corr"] for x in d), 2),
+        jours_det=[[x["date"].day, round(x["h"] - x["corr"], 2), round(max(0.0, x["h"] - x["hhp"]), 2), int(x["lig"]),
                     int(x["ed"]), int(x["ea"]), round(x["q"]) if isinstance(x["q"], (int, float)) else None]
                    for x in sorted(d, key=lambda x: x["date"])],
     )
@@ -306,7 +308,7 @@ def construire(xlsx: Path, mois: int, annee: int):
         f = dict(
             np=np_, mat=o["mat"], nom=o["nom"], prenom=prenom_joli(o["prenom"]),
             quota_ok=o["quota"], **a,
-            jours=jours, heures=round(ptg.get("h") or a["h_pick"], 1), hs=round(ptg.get("hs") or 0, 1),
+            jours=jours, heures=round((ptg.get("h") or a["h_pick"]) - a["h_corr"], 1), hs=round(ptg.get("hs") or 0, 1),
             pa=ppm(a["ea"], a["lig"]), pd=ppm(a["ed"], a["lig"]),
             prec=None if not p else dict(q=p["q"], lig=p["lig"], pa=ppm(p["ea"], p["lig"]), pd=ppm(p["ed"], p["lig"])),
             pos=pos, ec=ec, sec=sec,
