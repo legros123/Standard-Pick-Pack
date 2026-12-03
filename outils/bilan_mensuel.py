@@ -87,7 +87,12 @@ CORRECTIONS_HHP = {
         "2026-10-21": 3.00, "2026-10-22": 2.30, "2026-10-23": 2.50, "2026-10-26": 4.40,
         "2026-10-27": 8.40, "2026-10-28": 4.40, "2026-10-29": 4.40,
     },
+    "FONTELO-BERTRAND ELSA": {   # convoyeur non saisi — nov. 2026
+        "2026-11-25": 4.00, "2026-11-26": 2.40, "2026-11-27": 2.40, "2026-11-30": 2.40,
+    },
 }
+# Barème qualité assoupli (référents poste de rejet…) : la note PPM tombe à 0 à (2 × facteur) × la moyenne.
+SOUPLESSE_PPM = {"FONTELO-BERTRAND ELSA": 2.0}
 # Journées sorties du quota (pointées au picking mais passées à autre chose, hors pick non saisi).
 EXCLURE_QUOTA = {
     ("CUNY GREGORY", "2026-11-30"),    # 7,4 h pour 40 lignes — nov. 2026
@@ -234,13 +239,13 @@ def note_objectif(v, obj, plus_bas_mieux=False):
     return round(max(0.0, min(20.0, 12 + 8 * x)), 1)
 
 
-def note_ppm(v, moy):
+def note_ppm(v, moy, souplesse=1.0):
     """Qualité : 0 défaut = 20/20, pile la moyenne de l'équipe = 10/20, 2 × la moyenne = 0/20."""
     if v is None:
         return None
     if not moy:
         return 20.0 if v == 0 else 10.0
-    return round(max(0.0, min(20.0, 20 - 10 * v / moy)), 1)
+    return round(max(0.0, min(20.0, 20 - 10 * v / (moy * souplesse))), 1)
 
 
 def zscore_note(v, moy, sd, plus_bas_mieux=False):
@@ -311,7 +316,7 @@ def construire(xlsx: Path, mois: int, annee: int):
         notes = {}
         for k, (champ, inv) in crit.items():
             m, sd = equipe[k]
-            notes[k] = note_ppm(f[champ], m) if k in ("a", "d") else zscore_note(f[champ], m, sd, inv)
+            notes[k] = note_ppm(f[champ], m, SOUPLESSE_PPM.get(f["np"], 1.0)) if k in ("a", "d") else zscore_note(f[champ], m, sd, inv)
         if f["nouveau"]:   # notés sur leur objectif d'intégration
             notes["p"] = note_objectif(f["q"], OBJ_NOUVEAU["q"])
             notes["a"] = note_objectif(f["pa"], OBJ_NOUVEAU["pa"], True)
