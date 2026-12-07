@@ -2,28 +2,37 @@ Attribute VB_Name = "modLongueurs"
 Option Explicit
 
 ' Bouton METTRE À JOUR de l'onglet Suivi.
-' Reconstruit la requête à partir des emplacements de l'onglet Paramètres (masqué),
-' actualise la connexion Oracle et horodate la mise à jour.
+' Interroge LOGYS (Oracle) avec les emplacements de l'onglet Paramètres (masqué),
+' réécrit le tableau tblDetail de l'onglet Détail et horodate la mise à jour.
+' La chaîne de connexion est dans Paramètres!D6 (pas dans le code).
 
 Private Const FEUIL_PARAM As String = "Paramètres"
-Private Const CONNEXION As String = "Longueurs_jour"
+Private Const FEUIL_DETAIL As String = "Détail"
+Private Const TABLE_DETAIL As String = "tblDetail"
+Private Const NB_COLS As Long = 12
 Private Const PREMIERE_LIGNE_EMP As Long = 4
 Private Const DERNIERE_LIGNE_EMP As Long = 18
 Private Const CELL_JOURS_RELIQUAT As String = "D4"
 Private Const CELL_HORODATAGE As String = "D5"
+Private Const CELL_CONNEXION As String = "D6"
 
 Public Sub MAJ_Longueurs()
     Dim calcPrev As XlCalculation
     Dim wsP As Worksheet
-    Dim listeEmp As String
-    Dim nbJours As Long
+    Dim lo As ListObject
+    Dim cn As Object, rs As Object
+    Dim listeEmp As String, cnx As String
+    Dim nbJours As Long, n As Long, i As Long, j As Long
+    Dim brut As Variant, sortie() As Variant
 
     calcPrev = Application.Calculation
     On Error GoTo Erreur
     Application.ScreenUpdating = False
     Application.Cursor = xlWait
+    Application.Calculation = xlCalculationManual
 
     Set wsP = ThisWorkbook.Worksheets(FEUIL_PARAM)
+    Set lo = ThisWorkbook.Worksheets(FEUIL_DETAIL).ListObjects(TABLE_DETAIL)
     listeEmp = ListeEmplacements(wsP)
     If Len(listeEmp) = 0 Then
         MsgBox "Aucun emplacement renseigné dans l'onglet Paramètres.", vbExclamation, "Mise à jour"
@@ -31,25 +40,52 @@ Public Sub MAJ_Longueurs()
     End If
     nbJours = 7
     If IsNumeric(wsP.Range(CELL_JOURS_RELIQUAT).Value2) Then nbJours = CLng(wsP.Range(CELL_JOURS_RELIQUAT).Value2)
+    cnx = CStr(wsP.Range(CELL_CONNEXION).Value2)
 
-    With ThisWorkbook.Connections(CONNEXION).OLEDBConnection
-        .BackgroundQuery = False
-        .CommandText = RequeteSQL(listeEmp, nbJours)
-    End With
-    ThisWorkbook.Connections(CONNEXION).Refresh
+    ' Lecture Oracle
+    Set cn = CreateObject("ADODB.Connection")
+    cn.ConnectionTimeout = 15
+    cn.CommandTimeout = 120
+    cn.Open cnx
+    Set rs = cn.Execute(RequeteSQL(listeEmp, nbJours))
+    If Not rs.EOF Then
+        brut = rs.GetRows()                 ' (colonne, ligne)
+        n = UBound(brut, 2) + 1
+    End If
+    rs.Close: cn.Close
 
-    wsP.Range(CELL_HORODATAGE).Value2 = CDbl(Now)
-    Application.Calculate
+    ' Vidage puis réécriture du tableau Détail
+    If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.ClearContents
+    lo.Resize lo.HeaderRowRange.Resize(IIf(n = 0, 2, n + 1))
+    If n > 0 Then
+        ReDim sortie(1 To n, 1 To NB_COLS)
+        For i = 1 To n
+            For j = 1 To NB_COLS
+                sortie(i, j) = brut(j - 1, i - 1)
+            Next j
+        Next i
+        lo.DataBodyRange.Value = sortie
+    End If
+    FormatsDetail lo
+
+    wsP.Range(CELL_HORODATAGE).Value = Now
 
 Sortie:
-    Application.Cursor = xlDefault
     Application.Calculation = calcPrev
+    Application.Cursor = xlDefault
     Application.ScreenUpdating = True
     Exit Sub
 Erreur:
     MsgBox "La mise à jour a échoué (réseau ou base LOGYS indisponible ?)" & vbLf & vbLf & _
            "Erreur " & Err.Number & " : " & Err.Description, vbExclamation, "Mise à jour"
     Resume Sortie
+End Sub
+
+Private Sub FormatsDetail(ByVal lo As ListObject)
+    If lo.DataBodyRange Is Nothing Then Exit Sub
+    lo.ListColumns("DATE_MAJ").DataBodyRange.NumberFormat = "dd/mm hh:mm"
+    lo.ListColumns("MAJ_LE").DataBodyRange.NumberFormat = "dd/mm/yyyy hh:mm"
+    lo.ListColumns("ATTENTE_MIN").DataBodyRange.NumberFormat = "0"
 End Sub
 
 ' 'EMP1', 'EMP2', ... à partir de la colonne A de Paramètres
